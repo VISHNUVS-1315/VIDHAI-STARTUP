@@ -1,16 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/scene.dart';
 import '../core/strings.dart';
 import '../core/theme.dart';
 import '../data/models.dart';
+import '../data/money.dart';
 import '../data/store.dart';
+import '../data/weather.dart';
 import 'forms.dart';
+import 'money_tab.dart';
 import 'onboarding.dart';
+import 'weather_card.dart';
 
 class Home extends StatefulWidget {
-  const Home({super.key, required this.store, this.onSignOut});
+  const Home(
+      {super.key, required this.store, this.onSignOut, this.weather});
   final Store store;
+
+  /// Replaced in tests.
+  final WeatherService? weather;
 
   /// Null when running without a server.
   final Future<void> Function()? onSignOut;
@@ -27,6 +36,8 @@ class _HomeState extends State<Home> {
   Object? _error;
   var _loading = true;
   var _tab = 0;
+  var _entries = <Entry>[];
+  late final _weather = widget.weather ?? WeatherService();
 
   @override
   void initState() {
@@ -44,6 +55,8 @@ class _HomeState extends State<Home> {
               ? null
               : farms.first.id;
       final tasks = id == null ? <FarmTask>[] : await widget.store.tasks(id);
+      final entries =
+          id == null ? <Entry>[] : await widget.store.entries(id);
       if (!mounted) return;
       if (profile != null) lang.value = profile.language;
       setState(() {
@@ -51,6 +64,7 @@ class _HomeState extends State<Home> {
         _farms = farms;
         _farmId = id;
         _tasks = tasks;
+        _entries = entries;
         _error = null;
         _loading = false;
       });
@@ -132,6 +146,63 @@ class _HomeState extends State<Home> {
         id: newId(), farmId: farmId, title: title.trim(), due: due)));
   }
 
+  Farm get _farm => _farms.firstWhere((f) => f.id == _farmId);
+
+  Future<void> _editEntry(String kind, [Entry? entry]) async {
+    final saved = await Navigator.push<Entry>(
+      context,
+      MaterialPageRoute(
+          builder: (_) => EntryForm(farm: _farm, kind: kind, entry: entry)),
+    );
+    if (saved != null) await _run(() => widget.store.saveEntry(saved));
+  }
+
+  Widget _farmPicker() => Card(
+        color: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: DropdownButton<String>(
+            value: _farmId,
+            isExpanded: true,
+            underline: const SizedBox(),
+            items: [
+              for (final f in _farms)
+                DropdownMenuItem(value: f.id, child: Text(f.name)),
+            ],
+            onChanged: (v) {
+              _farmId = v;
+              _load();
+            },
+          ),
+        ),
+      );
+
+  List<Widget> _moneyTab() => _farms.isEmpty
+      ? [Text(tr('no_farm'))]
+      : [
+          _farmPicker(),
+          ...moneyTab(
+            entries: _entries,
+            onAdd: _editEntry,
+            onEdit: (e) => _editEntry(e.kind, e),
+            onRemove: (e) async {
+              if (await confirm(context, tr('remove_record'))) {
+                await _run(() => widget.store.removeEntry(e.id));
+              }
+            },
+          ),
+        ];
+
+  Widget _panel(List<Widget> children) => Card(
+        color: Colors.white.withAlpha(238),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children),
+        ),
+      );
+
   Widget _heading(String text) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
         child: Text(text,
@@ -165,44 +236,41 @@ class _HomeState extends State<Home> {
     final later = open.where((t) => t.due.isAfter(today)).toList();
     final finished = _tasks.where((t) => t.done).toList();
     return [
-      Text('${tr(hello)}, ${_profile!.name}',
-          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 12),
-      if (_farms.isEmpty) ...[
-        Text(tr('no_farm')),
-        const SizedBox(height: 12),
-        FilledButton(onPressed: _editFarm, child: Text(tr('add_farm'))),
-      ] else ...[
-        DropdownButtonFormField<String>(
-          key: ValueKey(_farmId),
-          value: _farmId,
-          isExpanded: true,
-          items: [
-            for (final f in _farms)
-              DropdownMenuItem(value: f.id, child: Text(f.name)),
-          ],
-          onChanged: (v) {
-            _farmId = v;
-            _load();
-          },
+      _panel([
+        Text('${tr(hello)}, ${_profile!.name}',
+            style:
+                const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+      ]),
+      if (_farms.isEmpty)
+        _panel([
+          Text(tr('no_farm')),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: _editFarm, child: Text(tr('add_farm'))),
+        ])
+      else ...[
+        _farmPicker(),
+        WeatherCard(
+          key: ValueKey('weather-$_farmId'),
+          service: _weather,
+          places: [_farm.location, _profile!.village, _profile!.district],
         ),
-        _heading(tr('today')),
-        if (due.isEmpty) Text(tr('no_tasks')),
-        ...due.map(_task),
-        const SizedBox(height: 8),
-        FilledButton.icon(
-            onPressed: _addTask,
-            icon: const Icon(Icons.add),
-            label: Text(tr('add_task'))),
-        if (later.isNotEmpty) _heading(tr('later')),
-        ...later.map(_task),
-        if (finished.isNotEmpty)
-          ExpansionTile(
-              title: Text('${tr('finished')} (${finished.length})'),
-              children: finished.map(_task).toList()),
+        _panel([
+          _heading(tr('today')),
+          if (due.isEmpty) Text(tr('no_tasks')),
+          ...due.map(_task),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+              onPressed: _addTask,
+              icon: const Icon(Icons.add),
+              label: Text(tr('add_task'))),
+          if (later.isNotEmpty) _heading(tr('later')),
+          ...later.map(_task),
+          if (finished.isNotEmpty)
+            ExpansionTile(
+                title: Text('${tr('finished')} (${finished.length})'),
+                children: finished.map(_task).toList()),
+        ]),
       ],
-      const Divider(height: 40),
-      Text(tr('weather_market')),
     ];
   }
 
@@ -255,6 +323,15 @@ class _HomeState extends State<Home> {
               language: lang.value,
               preference: p.preference)));
         }),
+        SwitchListTile(
+          secondary: const Icon(Icons.animation),
+          title: Text(tr('animation')),
+          value: animate.value,
+          onChanged: (v) async {
+            await setAnimate(v);
+            if (mounted) setState(() {});
+          },
+        ),
         _item(Icons.person, 'edit_profile', () {
           Navigator.push(
             context,
@@ -340,39 +417,34 @@ class _HomeState extends State<Home> {
     if (_profile == null) {
       return Onboarding(store: widget.store, onDone: _load);
     }
+    final list = RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        key: PageStorageKey(_tab),
+        // bottom space so the floating bar never hides content
+        padding: EdgeInsets.fromLTRB(
+            14, 10, 14, 110 + MediaQuery.of(context).padding.bottom),
+        children: switch (_tab) {
+          0 => _homeTab(),
+          1 => _farmTab(),
+          2 => _moneyTab(),
+          _ => _moreTab(),
+        },
+      ),
+    );
     return Scaffold(
+      extendBody: true,
       appBar: AppBar(
         title: const Row(children: [
-          Logo(size: 32),
+          Logo(size: 44),
           SizedBox(width: 8),
           Text('VALANJI', style: TextStyle(fontWeight: FontWeight.w800)),
         ]),
       ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          key: PageStorageKey(_tab),
-          padding: const EdgeInsets.all(16),
-          children: switch (_tab) {
-            0 => _homeTab(),
-            1 => _farmTab(),
-            _ => _moreTab(),
-          },
-        ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: Colors.white,
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: [
-          NavigationDestination(
-              icon: const Icon(Icons.home_outlined), label: tr('home')),
-          NavigationDestination(
-              icon: const Icon(Icons.grass), label: tr('my_farm')),
-          NavigationDestination(
-              icon: const Icon(Icons.menu), label: tr('more')),
-        ],
-      ),
+      // animated scene only on the dashboard; plain background elsewhere
+      body: _tab == 0 ? Scene(child: list) : list,
+      bottomNavigationBar:
+          GlassNav(index: _tab, onTap: (i) => setState(() => _tab = i)),
     );
   }
 }

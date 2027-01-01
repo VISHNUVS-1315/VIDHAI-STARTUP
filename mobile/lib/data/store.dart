@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
+import 'money.dart';
 
 abstract class Store {
   Future<Profile?> profile();
@@ -16,6 +17,9 @@ abstract class Store {
   Future<void> addTask(FarmTask t);
   Future<void> setDone(String id, bool done);
   Future<void> removeTask(String id);
+  Future<List<Entry>> entries(String farmId);
+  Future<void> saveEntry(Entry e);
+  Future<void> removeEntry(String id);
   Future<String> export();
   Future<void> deleteEverything();
 }
@@ -91,6 +95,20 @@ class ApiStore implements Store {
   Future<void> removeTask(String id) async => _send('DELETE', '/v1/tasks/$id');
 
   @override
+  Future<List<Entry>> entries(String farmId) async {
+    final j = await _send('GET', '/v1/entries?farm_id=$farmId&limit=1000');
+    return [for (final e in j['items'] as List) Entry.fromJson(e)];
+  }
+
+  @override
+  Future<void> saveEntry(Entry e) async =>
+      _send('PUT', '/v1/entries/${e.id}', body: e.toJson());
+
+  @override
+  Future<void> removeEntry(String id) async =>
+      _send('DELETE', '/v1/entries/$id');
+
+  @override
   Future<String> export() async =>
       jsonEncode(await _send('GET', '/v1/export'));
 
@@ -109,6 +127,7 @@ class LocalStore implements Store {
         : jsonDecode(raw) as Map<String, dynamic>;
     data.putIfAbsent('farms', () => <dynamic>[]);
     data.putIfAbsent('tasks', () => <dynamic>[]);
+    data.putIfAbsent('entries', () => <dynamic>[]);
     return data;
   }
 
@@ -153,6 +172,7 @@ class LocalStore implements Store {
   Future<void> removeFarm(String id) => _write((d) {
         (d['farms'] as List).removeWhere((x) => x['id'] == id);
         (d['tasks'] as List).removeWhere((x) => x['farm_id'] == id);
+        (d['entries'] as List).removeWhere((x) => x['farm_id'] == id);
       });
 
   @override
@@ -175,6 +195,23 @@ class LocalStore implements Store {
   @override
   Future<void> removeTask(String id) => _write(
       (d) => (d['tasks'] as List).removeWhere((x) => x['id'] == id));
+
+  @override
+  Future<List<Entry>> entries(String farmId) async => [
+        for (final e in (await _read())['entries'] as List)
+          if (e['farm_id'] == farmId) Entry.fromJson(e),
+      ]..sort((a, b) => b.date.compareTo(a.date));
+
+  @override
+  Future<void> saveEntry(Entry e) => _write((d) {
+        final list = d['entries'] as List;
+        list.removeWhere((x) => x['id'] == e.id);
+        list.add({'id': e.id, ...e.toJson()});
+      });
+
+  @override
+  Future<void> removeEntry(String id) => _write(
+      (d) => (d['entries'] as List).removeWhere((x) => x['id'] == id));
 
   @override
   Future<String> export() async => jsonEncode(await _read());

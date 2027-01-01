@@ -124,3 +124,27 @@ def test_rate_limit(client, monkeypatch):
     monkeypatch.setattr(main, "RATE_LIMIT", 2)
     h = auth(uuid.uuid4())
     assert [client.get("/v1/farms", headers=h).status_code for _ in range(3)] == [200, 200, 429]
+
+
+def test_money_records_are_exact_editable_and_private(client):
+    a, b = auth(uuid.uuid4()), auth(uuid.uuid4())
+    _, farm = new_farm(client, a)
+    url = f"/v1/entries/{uuid.uuid4()}"
+    body = {"farm_id": farm["id"], "kind": "expense", "entry_date": "2027-01-01",
+            "category": "seeds", "amount": "1500.10"}
+    assert client.put(url, json=body, headers=a).json()["amount"] == "1500.10"
+    assert client.put(url, json={**body, "amount": "1600"}, headers=a).status_code == 200
+    rows = client.get(f"/v1/entries?farm_id={farm['id']}", headers=a).json()["items"]
+    assert [r["amount"] for r in rows] == ["1600.00"]
+
+    assert client.put(url, json=body, headers=b).status_code in (404, 409)
+    assert client.delete(url, headers=b).status_code == 404
+    assert client.get(f"/v1/entries?farm_id={farm['id']}", headers=b).json()["items"] == []
+
+    new = f"/v1/entries/{uuid.uuid4()}"
+    sale = {**body, "kind": "sale", "amount": "100", "quantity": "2", "received": "101"}
+    assert client.put(new, json=sale, headers=a).status_code == 422
+    assert client.put(new, json={**body, "amount": None}, headers=a).status_code == 422
+    assert client.put(new, json={**body, "amount": "1.005"}, headers=a).status_code == 422
+    assert len(client.get("/v1/export", headers=a).json()["entries"]) == 1
+    assert client.delete(url, headers=a).status_code == 204

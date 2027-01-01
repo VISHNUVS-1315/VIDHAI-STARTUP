@@ -41,6 +41,8 @@ jobs:
           channel: stable
       - run: flutter create . --platforms=android --project-name valanji --org com.valanji
       - run: rm -f test/widget_test.dart
+      - name: App icon
+        run: cp -r android_res/. android/app/src/main/res/
       - name: Android manifest (internet, login deep link, app name)
         run: |
           python3 - <<'PY'

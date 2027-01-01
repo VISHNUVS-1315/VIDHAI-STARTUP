@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 
 import 'strings.dart';
 
-const primaryGreen = Color(0xFF315C3B);
-const deepGreen = Color(0xFF183D29);
-const leafGreen = Color(0xFF739B42);
-const cream = Color(0xFFF7F5EA);
-const earth = Color(0xFF806044);
+const primaryGreen = Color(0xFF2E6B3F);
+const deepGreen = Color(0xFF173F2A);
+const leafGreen = Color(0xFF6D9F45);
+const cream = Color(0xFFF7F5EC);
+const earth = Color(0xFF79553D);
 
 ThemeData valanjiTheme() {
   final scheme = ColorScheme.fromSeed(seedColor: primaryGreen).copyWith(
@@ -39,41 +39,20 @@ ThemeData valanjiTheme() {
   );
 }
 
-/// Sun over field contours.
+/// The official logo, never cropped or stretched.
 class Logo extends StatelessWidget {
-  const Logo({super.key, this.size = 96});
+  const Logo({super.key, this.size = 220});
   final double size;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        label: 'VALANJI',
-        child: CustomPaint(size: Size(size, size), painter: _LogoPainter()),
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.12),
+        child: Image.asset('assets/logo.png',
+            width: size,
+            height: size,
+            fit: BoxFit.contain,
+            semanticLabel: 'VALANJI'),
       );
-}
-
-class _LogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size s) {
-    final w = s.width;
-    canvas.drawCircle(
-        Offset(w * 0.5, w * 0.34), w * 0.16, Paint()..color = leafGreen);
-    final line = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = w * 0.07;
-    for (final (i, color) in [primaryGreen, deepGreen, earth].indexed) {
-      final y = w * (0.58 + i * 0.15);
-      canvas.drawPath(
-        Path()
-          ..moveTo(w * 0.08, y + w * 0.05)
-          ..quadraticBezierTo(w * 0.45, y - w * 0.14, w * 0.92, y),
-        line..color = color,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 void showError(BuildContext context, Object e) {

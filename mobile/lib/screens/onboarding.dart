@@ -76,7 +76,7 @@ class _OnboardingState extends State<Onboarding> {
       case 'language':
         return Column(
           children: [
-            const Logo(),
+            const Logo(size: 200),
             const SizedBox(height: 20),
             for (final (code, label) in [('ta', 'தமிழ்'), ('en', 'English')])
               gap(SizedBox(

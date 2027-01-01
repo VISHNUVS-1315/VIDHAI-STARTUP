@@ -89,6 +89,26 @@ class TaskPatch(In):
     done: bool | None = None
 
 
+class Entry(In):
+    farm_id: UUID
+    kind: Literal["expense", "harvest", "sale"]
+    entry_date: date
+    crop: str = Field("", max_length=40)
+    category: str = Field("", max_length=40)
+    amount: Decimal | None = Field(None, gt=0, max_digits=12, decimal_places=2)
+    received: Decimal | None = Field(None, ge=0, max_digits=12, decimal_places=2)
+    quantity: Decimal | None = Field(None, gt=0, max_digits=12, decimal_places=3)
+    unit: Literal["kg", "quintal", "tonne", "bag", "piece"] = "kg"
+    note: str = Field("", max_length=200)
+
+
+def entry_out(row: dict) -> dict:
+    row.pop("user_id")
+    for key in ("amount", "received", "quantity"):
+        row[key] = None if row[key] is None else str(row[key])  # exact, not float
+    return row
+
+
 def farm_out(row: dict) -> dict:
     m2 = row.pop("area_m2")
     row.pop("user_id")
@@ -267,16 +287,70 @@ def delete_task(task_id: UUID, user: UUID = Depends(limited_user)):
         raise HTTPException(404, "Task not found")
 
 
+@app.get("/v1/entries")
+def list_entries(
+    farm_id: UUID,
+    limit: int = Query(500, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
+    user: UUID = Depends(limited_user),
+):
+    with session(user) as db:
+        rows = db.execute(
+            "select * from farm_entries where user_id = %s and farm_id = %s "
+            "order by entry_date desc, id limit %s offset %s",
+            [user, farm_id, limit, offset],
+        ).fetchall()
+    return {"items": [entry_out(r) for r in rows]}
+
+
+@app.put("/v1/entries/{entry_id}")
+def save_entry(entry_id: UUID, e: Entry, user: UUID = Depends(limited_user)):
+    """Create or edit. Safe to retry."""
+    d = e.model_dump()
+    cols = ", ".join(d)
+    updates = ", ".join(f"{c} = excluded.{c}" for c in d)
+    try:
+        with session(user) as db:
+            row = db.execute(
+                f"insert into farm_entries (id, user_id, {cols}) "
+                f"values (%s, %s, {', '.join(['%s'] * len(d))}) "
+                f"on conflict (id) do update set {updates}, updated_at = now() "
+                "where farm_entries.user_id = excluded.user_id returning *",
+                [entry_id, user, *d.values()],
+            ).fetchone()
+    except psycopg.errors.ForeignKeyViolation:
+        raise HTTPException(404, "Farm not found")
+    except psycopg.errors.InsufficientPrivilege:
+        raise HTTPException(409, "That id is already in use")
+    except psycopg.errors.CheckViolation:
+        raise HTTPException(422, "Record is incomplete or inconsistent")
+    if row is None:
+        raise HTTPException(409, "That id is already in use")
+    return entry_out(row)
+
+
+@app.delete("/v1/entries/{entry_id}", status_code=204)
+def delete_entry(entry_id: UUID, user: UUID = Depends(limited_user)):
+    with session(user) as db:
+        cur = db.execute(
+            "delete from farm_entries where id = %s and user_id = %s", [entry_id, user]
+        )
+    if cur.rowcount == 0:
+        raise HTTPException(404, "Record not found")
+
+
 @app.get("/v1/export")
 def export(user: UUID = Depends(limited_user)):
     with session(user) as db:
         profile = db.execute("select * from profiles where user_id = %s", [user]).fetchone()
         farms = db.execute("select * from farms where user_id = %s", [user]).fetchall()
         tasks = db.execute("select * from farm_tasks where user_id = %s", [user]).fetchall()
+        entries = db.execute("select * from farm_entries where user_id = %s", [user]).fetchall()
     return {
         "profile": profile,
         "farms": [farm_out(r) for r in farms],
         "tasks": [task_out(r) for r in tasks],
+        "entries": [entry_out(r) for r in entries],
     }
 
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/scene.dart';
 import '../core/strings.dart';
 import '../core/theme.dart';
 import '../data/store.dart';
@@ -150,17 +151,13 @@ class _SignInState extends State<SignIn> {
             child: Text(lang.value == 'ta' ? 'English' : 'தமிழ்'),
           ),
         ]),
-        body: Form(
+        body: Scene(
+          child: Form(
           key: _form,
           child: ListView(
             padding: const EdgeInsets.all(24),
             children: [
               const Center(child: Logo()),
-              const Center(
-                child: Text('VALANJI',
-                    style:
-                        TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
-              ),
               const SizedBox(height: 24),
               gap(TextFormField(
                 controller: _email,
@@ -193,11 +190,11 @@ class _SignInState extends State<SignIn> {
                         redirectTo: redirect)),
                 child: Text(tr('google')),
               ),
-              TextButton(
+              FilledButton.tonal(
                 onPressed: () => setState(() => _create = !_create),
                 child: Text(tr(_create ? 'sign_in' : 'sign_up')),
               ),
-              TextButton(
+              FilledButton.tonal(
                 onPressed: _busy
                     ? null
                     : () {
@@ -215,6 +212,7 @@ class _SignInState extends State<SignIn> {
               ),
             ],
           ),
+        ),
         ),
       );
 }

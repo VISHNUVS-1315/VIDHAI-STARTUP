@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:valanji/core/scene.dart';
 import 'package:valanji/core/strings.dart';
 import 'package:valanji/data/models.dart';
+import 'package:valanji/data/money.dart';
 import 'package:valanji/data/store.dart';
+import 'package:valanji/data/weather.dart';
 import 'package:valanji/main.dart';
 import 'package:valanji/screens/home.dart';
 
@@ -11,6 +16,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     lang.value = 'ta';
+    animate.value = false; // an endless animation never settles
   });
 
   test('ids are valid and unique', () {
@@ -32,9 +38,46 @@ void main() {
     expect(await LocalStore().tasks('f1'), isEmpty);
   });
 
+  test('money is exact; unsold harvest is not revenue', () {
+    expect(parseFixed('0.1', 2)! + parseFixed('0.2', 2)!, 30);
+    expect(parseFixed('1.005', 2), isNull);
+    expect(parseFixed('-1', 2), isNull);
+    expect(formatFixed(-5, 2), '-0.05');
+    Entry e(String kind, {int? amount, int? received, int? quantity}) => Entry(
+        id: kind,
+        farmId: 'f',
+        kind: kind,
+        date: '2027-01-01',
+        category: 'seeds',
+        amount: amount,
+        received: received,
+        quantity: quantity);
+    final s = Summary([
+      e('expense', amount: 100000),
+      e('harvest', quantity: 500000), // 500 kg
+      e('sale', amount: 150000, received: 100000, quantity: 100000),
+    ]);
+    expect((s.spent, s.revenue, s.net, s.pending), (100000, 150000, 50000, 50000));
+    expect(s.costPerKg, 200);
+    expect(Summary([]).costPerKg, isNull);
+  });
+
+  test('local store edits a record instead of duplicating it', () async {
+    const first = Entry(
+        id: 'e1', farmId: 'f1', kind: 'expense', date: '2027-01-01',
+        category: 'seeds', amount: 100);
+    await LocalStore().saveEntry(first);
+    await LocalStore().saveEntry(first);
+    expect((await LocalStore().entries('f1')).single.amount, 100);
+  });
+
   testWidgets('onboarding saves profile and farm, then shows home',
       (tester) async {
-    await tester.pumpWidget(ValanjiApp(home: () => Home(store: LocalStore())));
+    // no network in tests
+    final weather = WeatherService(
+        client: MockClient((_) async => http.Response('{}', 200)));
+    await tester.pumpWidget(ValanjiApp(
+        home: () => Home(store: LocalStore(), weather: weather)));
     await tester.pumpAndSettle();
     await tester.tap(find.text('English'));
     await tester.pumpAndSettle();

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/scene.dart';
 import 'core/strings.dart';
 import 'core/theme.dart';
 import 'data/store.dart';
@@ -14,6 +15,7 @@ const _apiUrl = String.fromEnvironment('API_URL');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await loadAnimateSetting();
   final cloud =
       _supabaseUrl.isNotEmpty && _anonKey.isNotEmpty && _apiUrl.isNotEmpty;
   if (cloud) {
