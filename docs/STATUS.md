@@ -4,7 +4,7 @@
 |---|---|
 | Backend API: profile, farms, tasks, export, account deletion, rate limit | Implemented and tested (pytest, PostgreSQL 16) |
 | Database migrations with row level security | Implemented and tested |
-| Flutter app: design, Tamil/English, onboarding, farms, manual tasks, dashboard | Implemented, not yet compiled or tested (CI does this) |
+| Flutter app: design, Tamil/English, onboarding, farms, manual tasks, dashboard | Implemented and tested (CI: 3 Flutter tests, release APK builds); not yet tried on a phone |
 | Email / Google login, password reset | Implemented, awaiting Supabase configuration |
 | Cloud sync through the API | Implemented, awaiting deployment |
 | Weather, crop lifecycle, suggested tasks, expenses, harvest | Planned (Phase 2) |
