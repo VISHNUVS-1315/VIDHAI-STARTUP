@@ -22,4 +22,4 @@ jobs:
             exit 0
           fi
           pip install "modal>=1.1"
-          modal deploy ai/modal_app.py
+          VALANJI_REF=${{ github.sha }} modal deploy ai/modal_app.py
