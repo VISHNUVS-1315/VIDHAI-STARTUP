@@ -72,8 +72,8 @@ jobs:
       - run: flutter test
       - run: >-
           flutter build apk --release
-          --dart-define=SUPABASE_URL=${{ vars.SUPABASE_URL }}
-          --dart-define=SUPABASE_ANON_KEY=${{ vars.SUPABASE_ANON_KEY }}
+          --dart-define=SUPABASE_URL=${{ vars.SUPABASE_URL || 'https://xcpdvzuzfxzkrlredmsh.supabase.co' }}
+          --dart-define=SUPABASE_ANON_KEY=${{ vars.SUPABASE_ANON_KEY || 'sb_publishable_TT0XzFyp_n4lObmTD5qc3Q_BBGwqe6a' }}
           --dart-define=API_URL=${{ vars.API_URL }}
       - uses: actions/upload-artifact@v4
         with:
