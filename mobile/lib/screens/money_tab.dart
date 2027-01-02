@@ -169,7 +169,10 @@ class _EntryFormState extends State<EntryForm> {
       appBar: AppBar(title: Text(tr(kind))),
       body: Form(
         key: _form,
-        child: SingleChildScrollView(
+        child: Card(
+          margin: const EdgeInsets.all(12),
+          color: Colors.white.withAlpha(225),
+          child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -208,6 +211,7 @@ class _EntryFormState extends State<EntryForm> {
               FilledButton(onPressed: _save, child: Text(tr('save'))),
             ],
           ),
+        ),
         ),
       ),
     );

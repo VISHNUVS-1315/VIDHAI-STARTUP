@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/scene.dart';
 import '../core/strings.dart';
 import '../core/theme.dart';
 import '../data/models.dart';
@@ -76,8 +77,8 @@ class _OnboardingState extends State<Onboarding> {
       case 'language':
         return Column(
           children: [
-            const Logo(size: 200),
-            const SizedBox(height: 20),
+            const Logo(size: 128),
+            const SizedBox(height: 14),
             for (final (code, label) in [('ta', 'தமிழ்'), ('en', 'English')])
               gap(SizedBox(
                 width: double.infinity,
@@ -136,24 +137,60 @@ class _OnboardingState extends State<Onboarding> {
         if (!didPop) setState(() => _step--);
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(tr(titleKey)),
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(6),
-            child:
-                LinearProgressIndicator(value: (_step + 1) / _steps.length),
-          ),
-        ),
         body: SafeArea(
           child: Form(
             key: _form,
             child: Column(
               children: [
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 56,
+                      child: widget.edit == null
+                          ? null
+                          : IconButton.filledTonal(
+                              onPressed: () => Navigator.pop(context),
+                              icon: const Icon(Icons.close),
+                            ),
+                    ),
+                    const Expanded(child: WordmarkPill(height: 44)),
+                    const SizedBox(width: 56),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 Expanded(
-                  child: SingleChildScrollView(
-                    key: ValueKey(_step),
-                    padding: const EdgeInsets.all(20),
-                    child: _body(),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: SingleChildScrollView(
+                      key: ValueKey(_step),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Reveal(
+                        child: Glass(
+                          padding: const EdgeInsets.all(18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(tr(titleKey),
+                                  style: const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 10),
+                              TweenAnimationBuilder<double>(
+                                tween: Tween(
+                                    end: (_step + 1) / _steps.length),
+                                duration: const Duration(milliseconds: 500),
+                                curve: Curves.easeOutCubic,
+                                builder: (_, v, __) => LinearProgressIndicator(
+                                    value: v, minHeight: 6),
+                              ),
+                              const SizedBox(height: 16),
+                              _body(),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
                 Padding(
@@ -161,7 +198,7 @@ class _OnboardingState extends State<Onboarding> {
                   child: Row(
                     children: [
                       if (_step > 0)
-                        TextButton(
+                        FilledButton.tonal(
                             onPressed: _busy
                                 ? null
                                 : () => setState(() => _step--),

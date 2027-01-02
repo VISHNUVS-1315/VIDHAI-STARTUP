@@ -4,6 +4,8 @@ final lang = ValueNotifier<String>('ta');
 
 /// key: (Tamil, English)
 const strings = <String, (String, String)>{
+  'notifications': ('அறிவிப்புகள்', 'Notifications'),
+  'no_notifications': ('புதிய அறிவிப்புகள் இல்லை', 'Nothing new right now'),
   'next': ('அடுத்து', 'Next'),
   'back': ('பின்செல்', 'Back'),
   'save': ('சேமி', 'Save'),

@@ -1,8 +1,8 @@
-import 'dart:math';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:video_player/video_player.dart';
 
 import 'strings.dart';
 import 'theme.dart';
@@ -20,18 +20,19 @@ Future<void> setAnimate(bool on) async {
   await (await SharedPreferences.getInstance()).setBool('animate', on);
 }
 
-/// Sky, paddy field and soil with roots, drawn in code (works offline).
-class Scene extends StatefulWidget {
-  const Scene({super.key, required this.child});
+/// The paddy field video behind every screen. A still frame shows while it
+/// loads, and stays when the farmer switches animation off (battery saver).
+class VideoBackground extends StatefulWidget {
+  const VideoBackground({super.key, required this.child});
   final Widget child;
 
   @override
-  State<Scene> createState() => _SceneState();
+  State<VideoBackground> createState() => _VideoBackgroundState();
 }
 
-class _SceneState extends State<Scene> with SingleTickerProviderStateMixin {
-  late final _wind =
-      AnimationController(vsync: this, duration: const Duration(seconds: 24));
+class _VideoBackgroundState extends State<VideoBackground> {
+  VideoPlayerController? _video;
+  var _loading = false;
 
   @override
   void initState() {
@@ -45,175 +46,151 @@ class _SceneState extends State<Scene> with SingleTickerProviderStateMixin {
     _sync();
   }
 
-  void _sync() {
-    // also respect the phone's "remove animations" setting
-    if (animate.value && !MediaQuery.of(context).disableAnimations) {
-      if (!_wind.isAnimating) _wind.repeat();
-    } else {
-      _wind.stop();
+  bool get _wanted =>
+      animate.value && !MediaQuery.of(context).disableAnimations;
+
+  Future<void> _sync() async {
+    final video = _video;
+    if (video != null) {
+      _wanted ? await video.play() : await video.pause();
+      return;
+    }
+    if (!_wanted || _loading) return;
+    _loading = true;
+    final next = VideoPlayerController.asset(
+      'assets/video/bg.mp4',
+      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+    );
+    try {
+      await next.initialize();
+      await next.setLooping(true);
+      await next.setVolume(0);
+      if (!mounted) return next.dispose();
+      setState(() => _video = next);
+      if (_wanted) await next.play();
+    } catch (e) {
+      debugPrint('Background video failed: $e'); // the still frame remains
     }
   }
 
   @override
   void dispose() {
     animate.removeListener(_sync);
-    _wind.dispose();
+    _video?.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-        fit: StackFit.expand,
-        children: [
-          RepaintBoundary(
-              child: CustomPaint(
-                  painter: _ScenePainter(_wind, DateTime.now().hour))),
-          widget.child,
+  Widget build(BuildContext context) {
+    final video = _video;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset('assets/bg.jpg', fit: BoxFit.cover),
+        if (video != null)
+          FittedBox(
+            fit: BoxFit.cover,
+            clipBehavior: Clip.hardEdge,
+            child: SizedBox(
+              width: video.value.size.width,
+              height: video.value.size.height,
+              child: VideoPlayer(video),
+            ),
+          ),
+        widget.child,
+      ],
+    );
+  }
+}
+
+/// Liquid-glass panel: blur, milky tint and a bright rim. Solid when effects
+/// are switched off.
+class Glass extends StatelessWidget {
+  const Glass({
+    super.key,
+    required this.child,
+    this.radius = 30,
+    this.padding = const EdgeInsets.all(8),
+  });
+  final Widget child;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = animate.value;
+    final r = BorderRadius.circular(radius);
+    Widget panel = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: r,
+        border: Border.all(color: Colors.white, width: 1.3),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withAlpha(glass ? 215 : 255),
+            Colors.white.withAlpha(glass ? 135 : 255),
+            Colors.white.withAlpha(glass ? 180 : 255),
+          ],
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+    if (glass) {
+      panel = BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20), child: panel);
+    }
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: r,
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x2B000000),
+              blurRadius: 24,
+              spreadRadius: -8,
+              offset: Offset(0, 12)),
         ],
+      ),
+      child: ClipRRect(borderRadius: r, child: panel),
+    );
+  }
+}
+
+/// The VALANJI lettering on its own glass pill.
+class WordmarkPill extends StatelessWidget {
+  const WordmarkPill({super.key, this.height = 52});
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Glass(
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+          child: Image.asset('assets/wordmark.png',
+              height: height, semanticLabel: 'VALANJI'),
+        ),
       );
 }
 
-class _ScenePainter extends CustomPainter {
-  _ScenePainter(this.wind, this.hour) : super(repaint: wind);
-  final Animation<double> wind;
-  final int hour;
+/// Fades and lifts its child in.
+class Reveal extends StatelessWidget {
+  const Reveal({super.key, required this.child});
+  final Widget child;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height, t = wind.value;
-    final night = hour < 6 || hour >= 19;
-    final dusk = !night && (hour < 8 || hour >= 17);
-    final horizon = h * 0.52, ground = h * 0.80;
-
-    // sky
-    final sky = night
-        ? const [Color(0xFF0E2240), Color(0xFF35557D)]
-        : dusk
-            ? const [Color(0xFF8FB4DA), Color(0xFFF6CE9A)]
-            : const [Color(0xFF8CCBF0), Color(0xFFE4F4FC)];
-    final skyRect = Rect.fromLTWH(0, 0, w, horizon);
-    canvas.drawRect(
-        skyRect,
-        Paint()
-          ..shader = LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: sky)
-              .createShader(skyRect));
-    final sun = Offset(w * 0.78, h * 0.12);
-    final light = night ? const Color(0xFFE8EEF7) : const Color(0xFFFFE7A3);
-    canvas.drawCircle(
-        sun,
-        46,
-        Paint()
-          ..color = light.withAlpha(90)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 24));
-    canvas.drawCircle(sun, night ? 18 : 26, Paint()..color = light);
-
-    // clouds
-    final cloud = Paint()
-      ..color = Colors.white.withAlpha(night ? 35 : 190)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
-    for (final (x, y, s) in const [
-      (0.05, 0.10, 1.0),
-      (0.45, 0.22, 0.7),
-      (0.80, 0.30, 0.85),
-    ]) {
-      final cx = ((x + t) % 1.0) * (w + 200) - 100;
-      for (final (dx, dy, r) in const [
-        (0.0, 0.0, 24.0),
-        (28.0, -10.0, 30.0),
-        (58.0, 2.0, 22.0),
-      ]) {
-        canvas.drawCircle(Offset(cx + dx * s, h * y + dy * s), r * s, cloud);
-      }
-    }
-
-    // distant hills
-    canvas.drawPath(
-        Path()
-          ..moveTo(0, horizon)
-          ..quadraticBezierTo(w * 0.22, horizon - 70, w * 0.5, horizon - 14)
-          ..quadraticBezierTo(w * 0.75, horizon - 55, w, horizon - 10)
-          ..lineTo(w, horizon)
-          ..close(),
-        Paint()..color = const Color(0xFF55796B));
-
-    // field
-    final fieldRect = Rect.fromLTRB(0, horizon, w, ground);
-    canvas.drawRect(
-        fieldRect,
-        Paint()
-          ..shader = const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFFA8C686), Color(0xFF4F7F35)])
-              .createShader(fieldRect));
-
-    // soil
-    final soilRect = Rect.fromLTRB(0, ground, w, h);
-    canvas.drawRect(
-        soilRect,
-        Paint()
-          ..shader = const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFF79553D), Color(0xFF3C2718)])
-              .createShader(soilRect));
-    final random = Random(7); // same stones every frame
-    final stone = Paint()..color = const Color(0x55D2B48C);
-    for (var i = 0; i < 90; i++) {
-      canvas.drawCircle(
-          Offset(random.nextDouble() * w,
-              ground + 8 + random.nextDouble() * (h - ground)),
-          0.8 + random.nextDouble() * 2.2,
-          stone);
-    }
-
-    // rice plants: rows get bigger towards the viewer, roots under the last row
-    final blade = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    final root = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..color = const Color(0xAAE8D8B8);
-    const rows = 4;
-    for (var row = 0; row < rows; row++) {
-      final depth = (row + 1) / rows;
-      final y = horizon + (ground - horizon) * depth;
-      final gap = 14 + 22 * depth;
-      final height = 12 + 30 * depth;
-      blade
-        ..strokeWidth = 1 + 1.6 * depth
-        ..color = Color.lerp(
-            const Color(0xFF7FA95C), const Color(0xFF2F6B2A), depth)!;
-      for (var x = (row.isOdd ? gap / 2 : 0.0); x < w + gap; x += gap) {
-        final sway = sin(t * 2 * pi * 6 + x / 40 + row) * 4 * depth;
-        for (final lean in const [-0.4, 0.0, 0.4]) {
-          canvas.drawPath(
-              Path()
-                ..moveTo(x, y)
-                ..quadraticBezierTo(x + lean * height * 0.4, y - height * 0.7,
-                    x + lean * height + sway, y - height),
-              blade);
-        }
-        if (row == rows - 1) {
-          for (final spread in const [-9.0, 2.0, 10.0]) {
-            canvas.drawPath(
-                Path()
-                  ..moveTo(x, y)
-                  ..quadraticBezierTo(
-                      x + spread * 0.3, y + 16, x + spread, y + 28 + spread.abs()),
-                root);
-          }
-        }
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ScenePainter old) => old.hour != hour;
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 550),
+        curve: Curves.easeOutCubic,
+        child: child,
+        builder: (_, v, child) => Opacity(
+          opacity: v,
+          child: Transform.translate(
+              offset: Offset(0, 28 * (1 - v)), child: child),
+        ),
+      );
 }
 
 /// Floating frosted navigation bar. Solid when effects are switched off.
@@ -230,67 +207,73 @@ class GlassNav extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
-    final glass = animate.value;
-    final radius = BorderRadius.circular(30);
-    Widget bar = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        color: Colors.white.withAlpha(glass ? 165 : 255),
-        border: Border.all(color: Colors.white, width: 1.2),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Row(
-          children: [
-            for (var i = 0; i < _items.length; i++)
-              Expanded(
-                child: Semantics(
-                  selected: i == index,
-                  button: true,
-                  child: InkWell(
-                    borderRadius: radius,
-                    onTap: () => onTap(i),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      margin: const EdgeInsets.all(6),
-                      padding: const EdgeInsets.symmetric(vertical: 6),
+  Widget build(BuildContext context) => SafeArea(
+        minimum: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+        child: Glass(
+          radius: 34,
+          padding: const EdgeInsets.all(6),
+          child: LayoutBuilder(
+            builder: (_, box) {
+              final width = box.maxWidth / _items.length;
+              return Stack(
+                children: [
+                  // the liquid lens that glides between tabs
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 450),
+                    curve: Curves.easeOutBack,
+                    left: width * index,
+                    width: width,
+                    top: 0,
+                    bottom: 0,
+                    child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: i == index ? deepGreen : Colors.transparent,
-                        borderRadius: radius,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(_items[i].$1,
-                              color: i == index ? Colors.white : deepGreen),
-                          Text(
-                            tr(_items[i].$2),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: i == index ? Colors.white : deepGreen,
-                            ),
-                          ),
-                        ],
+                        color: deepGreen,
+                        borderRadius: BorderRadius.circular(28),
                       ),
                     ),
                   ),
-                ),
+                  Row(
+                    children: [
+                      for (var i = 0; i < _items.length; i++)
+                        Expanded(child: _tab(i)),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+
+  Widget _tab(int i) {
+    final color = i == index ? Colors.white : deepGreen;
+    return Semantics(
+      selected: i == index,
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(28),
+        onTap: () => onTap(i),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedScale(
+                scale: i == index ? 1.15 : 1,
+                duration: const Duration(milliseconds: 300),
+                child: Icon(_items[i].$1, color: color),
               ),
-          ],
+              Text(
+                tr(_items[i].$2),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w700, color: color),
+              ),
+            ],
+          ),
         ),
       ),
-    );
-    if (glass) {
-      bar = BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16), child: bar);
-    }
-    return SafeArea(
-      minimum: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-      child: ClipRRect(borderRadius: radius, child: bar),
     );
   }
 }

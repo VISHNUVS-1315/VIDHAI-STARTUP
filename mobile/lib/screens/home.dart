@@ -157,8 +157,78 @@ class _HomeState extends State<Home> {
     if (saved != null) await _run(() => widget.store.saveEntry(saved));
   }
 
+  void _notifications() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final due =
+        _tasks.where((t) => !t.done && !t.due.isAfter(today)).toList();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Glass(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(tr('notifications'),
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 10),
+                if (due.isEmpty) Text(tr('no_notifications')),
+                for (final t in due.take(6))
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.task_alt, color: primaryGreen),
+                    title: Text(t.title),
+                    subtitle: Text(dateOnly(t.due)),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  PreferredSizeWidget _topBar() => PreferredSize(
+        preferredSize: const Size.fromHeight(78),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+            child: Glass(
+              child: Row(
+                children: [
+                  const Logo(size: 48),
+                  Expanded(
+                    child: Image.asset('assets/wordmark.png',
+                        height: 40, semanticLabel: 'VALANJI'),
+                  ),
+                  SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: IconButton(
+                      tooltip: tr('notifications'),
+                      style: IconButton.styleFrom(
+                          backgroundColor: Colors.white.withAlpha(190)),
+                      icon: const Icon(Icons.notifications_none_rounded,
+                          color: deepGreen),
+                      onPressed: _notifications,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
   Widget _farmPicker() => Card(
-        color: Colors.white,
+        color: Colors.white.withAlpha(225),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: DropdownButton<String>(
@@ -178,7 +248,7 @@ class _HomeState extends State<Home> {
       );
 
   List<Widget> _moneyTab() => _farms.isEmpty
-      ? [Text(tr('no_farm'))]
+      ? [_panel([Text(tr('no_farm'))])]
       : [
           _farmPicker(),
           ...moneyTab(
@@ -194,7 +264,7 @@ class _HomeState extends State<Home> {
         ];
 
   Widget _panel(List<Widget> children) => Card(
-        color: Colors.white.withAlpha(238),
+        color: Colors.white.withAlpha(220),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(
@@ -275,10 +345,10 @@ class _HomeState extends State<Home> {
   }
 
   List<Widget> _farmTab() => [
-        if (_farms.isEmpty) Text(tr('no_farm')),
+        if (_farms.isEmpty) _panel([Text(tr('no_farm'))]),
         for (final f in _farms)
           Card(
-            color: Colors.white,
+            color: Colors.white.withAlpha(225),
             child: ListTile(
               title: Text(f.name,
                   style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -312,6 +382,7 @@ class _HomeState extends State<Home> {
       ListTile(leading: Icon(icon), title: Text(tr(key)), onTap: onTap);
 
   List<Widget> _moreTab() => [
+        _panel([
         _item(Icons.translate, 'language', () {
           lang.value = lang.value == 'ta' ? 'en' : 'ta';
           final p = _profile!;
@@ -390,6 +461,7 @@ class _HomeState extends State<Home> {
           Padding(
               padding: const EdgeInsets.all(16),
               child: Text(tr('local_mode'))),
+        ]),
       ];
 
   @override
@@ -400,7 +472,9 @@ class _HomeState extends State<Home> {
     if (_error != null) {
       return Scaffold(
         body: Center(
-          child: Column(
+          child: Glass(
+            padding: const EdgeInsets.all(20),
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(errorText(_error!), textAlign: TextAlign.center),
@@ -410,6 +484,7 @@ class _HomeState extends State<Home> {
                 TextButton(
                     onPressed: widget.onSignOut, child: Text(tr('sign_out'))),
             ],
+          ),
           ),
         ),
       );
@@ -434,15 +509,18 @@ class _HomeState extends State<Home> {
     );
     return Scaffold(
       extendBody: true,
-      appBar: AppBar(
-        title: const Row(children: [
-          Logo(size: 44),
-          SizedBox(width: 8),
-          Text('VALANJI', style: TextStyle(fontWeight: FontWeight.w800)),
-        ]),
+      appBar: _topBar(),
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 420),
+        switchInCurve: const Interval(0.3, 1, curve: Curves.easeOutCubic),
+        switchOutCurve: const Interval(0.7, 1),
+        transitionBuilder: (child, a) => FadeTransition(
+          opacity: a,
+          child: ScaleTransition(
+              scale: Tween(begin: 0.95, end: 1.0).animate(a), child: child),
+        ),
+        child: KeyedSubtree(key: ValueKey(_tab), child: list),
       ),
-      // animated scene only on the dashboard; plain background elsewhere
-      body: _tab == 0 ? Scene(child: list) : list,
       bottomNavigationBar:
           GlassNav(index: _tab, onTap: (i) => setState(() => _tab = i)),
     );

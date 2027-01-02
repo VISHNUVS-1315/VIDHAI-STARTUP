@@ -17,14 +17,26 @@ ThemeData valanjiTheme() {
   );
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'Jakarta',
+    fontFamilyFallback: const ['Tamil'],
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: SmoothTransitions(),
+      TargetPlatform.iOS: SmoothTransitions(),
+    }),
     colorScheme: scheme,
-    scaffoldBackgroundColor: cream,
-    appBarTheme: const AppBarTheme(
-        backgroundColor: cream, foregroundColor: deepGreen),
-    inputDecorationTheme: const InputDecorationTheme(
+    // see-through, so the field video shows behind every screen
+    scaffoldBackgroundColor: Colors.transparent,
+    appBarTheme: AppBarTheme(
+        backgroundColor: Colors.white.withAlpha(215),
+        foregroundColor: deepGreen,
+        scrolledUnderElevation: 0),
+    inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(),
+      fillColor: Colors.white.withAlpha(200),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
+      enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(color: Color(0x552E6B3F))),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -39,20 +51,45 @@ ThemeData valanjiTheme() {
   );
 }
 
-/// The official logo, never cropped or stretched.
+/// The official logo picture in a circle, without the lettering.
 class Logo extends StatelessWidget {
-  const Logo({super.key, this.size = 220});
+  const Logo({super.key, this.size = 180});
   final double size;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(size * 0.12),
-        child: Image.asset('assets/logo.png',
-            width: size,
-            height: size,
-            fit: BoxFit.contain,
-            semanticLabel: 'VALANJI'),
-      );
+  Widget build(BuildContext context) => Image.asset('assets/logo_circle.png',
+      width: size, height: size, semanticLabel: 'VALANJI');
+}
+
+/// The old screen clears first, then the new one rises in. Both are
+/// see-through, so they must not overlap.
+class SmoothTransitions extends PageTransitionsBuilder {
+  const SmoothTransitions();
+
+  @override
+  Widget buildTransitions<T>(
+      PageRoute<T> route,
+      BuildContext context,
+      Animation<double> animation,
+      Animation<double> secondaryAnimation,
+      Widget child) {
+    final enter = CurvedAnimation(
+        parent: animation,
+        curve: const Interval(0.25, 1, curve: Curves.easeOutCubic));
+    final leave = Tween<double>(begin: 1, end: 0).animate(CurvedAnimation(
+        parent: secondaryAnimation, curve: const Interval(0, 0.3)));
+    return FadeTransition(
+      opacity: leave,
+      child: FadeTransition(
+        opacity: enter,
+        child: SlideTransition(
+          position: Tween(begin: const Offset(0, 0.06), end: Offset.zero)
+              .animate(enter),
+          child: child,
+        ),
+      ),
+    );
+  }
 }
 
 void showError(BuildContext context, Object e) {

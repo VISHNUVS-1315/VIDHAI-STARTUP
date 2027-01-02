@@ -145,20 +145,26 @@ class _SignInState extends State<SignIn> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(actions: [
+        appBar: AppBar(backgroundColor: Colors.transparent, actions: [
           TextButton(
+            style: TextButton.styleFrom(backgroundColor: Colors.white),
             onPressed: () => lang.value = lang.value == 'ta' ? 'en' : 'ta',
             child: Text(lang.value == 'ta' ? 'English' : 'தமிழ்'),
           ),
         ]),
-        body: Scene(
+        body: Reveal(
           child: Form(
           key: _form,
           child: ListView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(20),
             children: [
-              const Center(child: Logo()),
+              const WordmarkPill(height: 64),
               const SizedBox(height: 24),
+              Glass(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
               gap(TextFormField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
@@ -209,6 +215,9 @@ class _SignInState extends State<SignIn> {
                         });
                       },
                 child: Text(tr('forgot')),
+              ),
+                  ],
+                ),
               ),
             ],
           ),

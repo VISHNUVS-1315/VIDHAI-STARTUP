@@ -8,6 +8,7 @@ import 'core/theme.dart';
 import 'data/store.dart';
 import 'screens/auth.dart';
 import 'screens/home.dart';
+import 'screens/splash.dart';
 
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _anonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -22,10 +23,11 @@ Future<void> main() async {
     await Supabase.initialize(url: _supabaseUrl, anonKey: _anonKey);
   }
   runApp(ValanjiApp(
-      home: cloud
-          // not const: it has to rebuild when the language changes
-          ? () => AuthGate(apiUrl: _apiUrl)
-          : () => Home(store: LocalStore())));
+      home: () => SplashGate(
+          child: cloud
+              // not const: it has to rebuild when the language changes
+              ? AuthGate(apiUrl: _apiUrl)
+              : Home(store: LocalStore()))));
 }
 
 class ValanjiApp extends StatelessWidget {
@@ -45,6 +47,8 @@ class ValanjiApp extends StatelessWidget {
         locale: Locale(code),
         supportedLocales: const [Locale('ta'), Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        // one video under every screen, so it never restarts on navigation
+        builder: (_, child) => VideoBackground(child: child!),
         home: home(),
       ),
     );

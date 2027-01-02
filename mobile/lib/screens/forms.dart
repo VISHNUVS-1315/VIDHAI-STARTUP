@@ -159,7 +159,10 @@ class _FarmEditorState extends State<FarmEditor> {
         appBar: AppBar(title: Text(tr('your_farm'))),
         body: Form(
           key: _form,
-          child: SingleChildScrollView(
+          child: Card(
+            margin: const EdgeInsets.all(12),
+            color: Colors.white.withAlpha(225),
+            child: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -169,6 +172,7 @@ class _FarmEditorState extends State<FarmEditor> {
                     onPressed: _busy ? null : _save, child: Text(tr('save'))),
               ],
             ),
+          ),
           ),
         ),
       );

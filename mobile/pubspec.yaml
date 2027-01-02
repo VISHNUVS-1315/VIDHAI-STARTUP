@@ -14,6 +14,7 @@ dependencies:
   supabase_flutter: ^2.5.0
   http: ^1.2.0
   shared_preferences: ^2.2.0
+  video_player: ^2.9.0
 
 dev_dependencies:
   flutter_test:
@@ -22,4 +23,26 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/logo.png
+    - assets/logo_circle.png
+    - assets/wordmark.png
+    - assets/bg.jpg
+    - assets/video/
+  fonts:
+    - family: Jakarta
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans_400Regular.ttf
+        - asset: assets/fonts/PlusJakartaSans_600SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans_700Bold.ttf
+          weight: 700
+        - asset: assets/fonts/PlusJakartaSans_800ExtraBold.ttf
+          weight: 800
+    - family: Tamil
+      fonts:
+        - asset: assets/fonts/NotoSansTamil_400Regular.ttf
+        - asset: assets/fonts/NotoSansTamil_600SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/NotoSansTamil_700Bold.ttf
+          weight: 700
+        - asset: assets/fonts/NotoSansTamil_800ExtraBold.ttf
+          weight: 800
