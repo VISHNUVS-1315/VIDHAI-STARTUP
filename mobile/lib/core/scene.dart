@@ -103,60 +103,108 @@ class _VideoBackgroundState extends State<VideoBackground> {
   }
 }
 
-/// Liquid-glass panel: blur, milky tint and a bright rim. Solid when effects
-/// are switched off.
+/// Liquid-glass panel. [clear] is see-through crystal with white content, for
+/// use over the video; otherwise it is milky, for forms. Both turn solid when
+/// effects are switched off.
 class Glass extends StatelessWidget {
   const Glass({
     super.key,
     required this.child,
     this.radius = 30,
     this.padding = const EdgeInsets.all(8),
+    this.clear = false,
   });
   final Widget child;
   final double radius;
   final EdgeInsetsGeometry padding;
+  final bool clear;
 
   @override
   Widget build(BuildContext context) {
     final glass = animate.value;
     final r = BorderRadius.circular(radius);
-    Widget panel = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: r,
-        border: Border.all(color: Colors.white, width: 1.3),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
+    final colors = clear
+        ? glass
+            ? const [Color(0x52FFFFFF), Color(0x0DFFFFFF), Color(0x24FFFFFF)]
+            : const [deepGreen, deepGreen, deepGreen]
+        : [
             Colors.white.withAlpha(glass ? 215 : 255),
             Colors.white.withAlpha(glass ? 135 : 255),
             Colors.white.withAlpha(glass ? 180 : 255),
-          ],
+          ];
+    Widget content = Padding(padding: padding, child: child);
+    if (clear) {
+      content = IconTheme.merge(
+        data: const IconThemeData(color: Colors.white),
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(
+            color: Colors.white,
+            shadows: [Shadow(color: Color(0x99000000), blurRadius: 6)],
+          ),
+          child: content,
         ),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Padding(padding: padding, child: child),
+      );
+    }
+    Widget panel = CustomPaint(
+      foregroundPainter: _Rim(radius),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          // a light smoke layer keeps white text readable on a bright sky
+          color: clear && glass ? const Color(0x2E06200F) : null,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: r,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: colors,
+              stops: const [0, 0.5, 1],
+            ),
+          ),
+          child: Material(type: MaterialType.transparency, child: content),
+        ),
       ),
     );
     if (glass) {
       panel = BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20), child: panel);
+          filter: ImageFilter.blur(
+              sigmaX: clear ? 7 : 20, sigmaY: clear ? 7 : 20),
+          child: panel);
     }
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: r,
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x2B000000),
-              blurRadius: 24,
-              spreadRadius: -8,
-              offset: Offset(0, 12)),
-        ],
-      ),
-      child: ClipRRect(borderRadius: r, child: panel),
+    return ClipRRect(borderRadius: r, child: panel);
+  }
+}
+
+/// The glossy rim: bright where the light hits, faint along the sides.
+class _Rim extends CustomPainter {
+  const _Rim(this.radius);
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect.deflate(0.8), Radius.circular(radius)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFFFFFFFF),
+            Color(0x33FFFFFF),
+            Color(0x33FFFFFF),
+            Color(0xCCFFFFFF),
+          ],
+          stops: [0, 0.35, 0.7, 1],
+        ).createShader(rect),
     );
   }
+
+  @override
+  bool shouldRepaint(_Rim old) => old.radius != radius;
 }
 
 /// The VALANJI lettering on its own glass pill.
@@ -201,15 +249,17 @@ class GlassNav extends StatelessWidget {
 
   static const _items = [
     (Icons.home_rounded, 'home'),
-    (Icons.grass_rounded, 'my_farm'),
-    (Icons.currency_rupee_rounded, 'money'),
-    (Icons.person_rounded, 'profile'),
+    (Icons.grass_rounded, 'farm'),
+    (Icons.auto_awesome_rounded, 'ai'),
+    (Icons.handyman_rounded, 'tools'),
+    (Icons.person_rounded, 'account'),
   ];
 
   @override
   Widget build(BuildContext context) => SafeArea(
         minimum: const EdgeInsets.fromLTRB(14, 0, 14, 12),
         child: Glass(
+          clear: true,
           radius: 34,
           padding: const EdgeInsets.all(6),
           child: LayoutBuilder(
@@ -227,8 +277,13 @@ class GlassNav extends StatelessWidget {
                     bottom: 0,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: deepGreen,
                         borderRadius: BorderRadius.circular(28),
+                        border: Border.all(color: Colors.white),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0xF2FFFFFF), Color(0xB3FFFFFF)],
+                        ),
                       ),
                     ),
                   ),
@@ -246,7 +301,7 @@ class GlassNav extends StatelessWidget {
       );
 
   Widget _tab(int i) {
-    final color = i == index ? Colors.white : deepGreen;
+    final color = i == index ? deepGreen : Colors.white;
     return Semantics(
       selected: i == index,
       button: true,
@@ -268,7 +323,7 @@ class GlassNav extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    fontSize: 12, fontWeight: FontWeight.w700, color: color),
+                    fontSize: 11, fontWeight: FontWeight.w700, color: color),
               ),
             ],
           ),

@@ -25,6 +25,7 @@ flutter:
   assets:
     - assets/logo_circle.png
     - assets/wordmark.png
+    - assets/wordmark_glow.png
     - assets/bg.jpg
     - assets/video/
   fonts:

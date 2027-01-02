@@ -36,6 +36,9 @@ class _HomeState extends State<Home> {
   Object? _error;
   var _loading = true;
   var _tab = 0;
+
+  /// The tool opened full page inside the Tools tab: 'money' or 'weather'.
+  String? _tool;
   var _entries = <Entry>[];
   late final _weather = widget.weather ?? WeatherService();
 
@@ -97,55 +100,6 @@ class _HomeState extends State<Home> {
     if (saved == true) await _load();
   }
 
-  Future<void> _addTask() async {
-    final farmId = _farmId!;
-    final now = DateTime.now();
-    var due = DateTime(now.year, now.month, now.day);
-    var title = '';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
-          title: Text(tr('add_task')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                maxLength: 200,
-                decoration: InputDecoration(labelText: tr('task')),
-                onChanged: (v) => title = v,
-              ),
-              TextButton.icon(
-                icon: const Icon(Icons.event),
-                label: Text(dateOnly(due)),
-                onPressed: () async {
-                  final d = await showDatePicker(
-                    context: ctx,
-                    initialDate: due,
-                    firstDate: DateTime(now.year, now.month, now.day),
-                    lastDate: DateTime(now.year + 2),
-                  );
-                  if (d != null && ctx.mounted) set(() => due = d);
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(tr('cancel'))),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(tr('add'))),
-          ],
-        ),
-      ),
-    );
-    if (ok != true || title.trim().isEmpty) return;
-    await _run(() => widget.store.addTask(FarmTask(
-        id: newId(), farmId: farmId, title: title.trim(), due: due)));
-  }
-
   Farm get _farm => _farms.firstWhere((f) => f.id == _farmId);
 
   Future<void> _editEntry(String kind, [Entry? entry]) async {
@@ -201,12 +155,13 @@ class _HomeState extends State<Home> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
             child: Glass(
+              clear: true,
               child: Row(
                 children: [
                   const Logo(size: 48),
                   Expanded(
-                    child: Image.asset('assets/wordmark.png',
-                        height: 40, semanticLabel: 'VALANJI'),
+                    child: Image.asset('assets/wordmark_glow.png',
+                        height: 46, semanticLabel: 'VALANJI'),
                   ),
                   SizedBox(
                     width: 48,
@@ -214,9 +169,10 @@ class _HomeState extends State<Home> {
                     child: IconButton(
                       tooltip: tr('notifications'),
                       style: IconButton.styleFrom(
-                          backgroundColor: Colors.white.withAlpha(190)),
+                          backgroundColor: Colors.white.withAlpha(45),
+                          side: const BorderSide(color: Colors.white70)),
                       icon: const Icon(Icons.notifications_none_rounded,
-                          color: deepGreen),
+                          color: Colors.white),
                       onPressed: _notifications,
                     ),
                   ),
@@ -273,44 +229,73 @@ class _HomeState extends State<Home> {
         ),
       );
 
-  Widget _heading(String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-        child: Text(text,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-      );
+  void _open(int tab, [String? tool]) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _tab = tab;
+      _tool = tool;
+    });
+  }
 
-  Widget _task(FarmTask t) => CheckboxListTile(
-        key: ValueKey(t.id),
-        controlAffinity: ListTileControlAffinity.leading,
-        value: t.done,
-        onChanged: (v) => _run(() => widget.store.setDone(t.id, v!)),
-        title: Text(t.title),
-        subtitle: Text(dateOnly(t.due)),
-        secondary: IconButton(
-          tooltip: tr('remove'),
-          icon: const Icon(Icons.delete_outline),
-          onPressed: () => _run(() => widget.store.removeTask(t.id)),
+  /// A small see-through summary that opens its full page when tapped.
+  Widget _tile(IconData icon, String title, Widget detail, VoidCallback onTap) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Semantics(
+          button: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Glass(
+              clear: true,
+              radius: 26,
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Icon(icon, size: 30),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title,
+                            style: const TextStyle(
+                                fontSize: 17, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 2),
+                        detail,
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded),
+                ],
+              ),
+            ),
+          ),
         ),
       );
 
+  List<String> get _places =>
+      [_farm.location, _profile!.village, _profile!.district];
+
   List<Widget> _homeTab() {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final hello = now.hour < 12
+    final hour = DateTime.now().hour;
+    final hello = hour < 12
         ? 'morning'
-        : now.hour < 16
+        : hour < 16
             ? 'afternoon'
             : 'evening';
-    final open = _tasks.where((t) => !t.done);
-    final due = open.where((t) => !t.due.isAfter(today)).toList();
-    final later = open.where((t) => t.due.isAfter(today)).toList();
-    final finished = _tasks.where((t) => t.done).toList();
     return [
-      _panel([
-        Text('${tr(hello)}, ${_profile!.name}',
-            style:
-                const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-      ]),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Glass(
+          clear: true,
+          radius: 26,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          child: Text('${tr(hello)}, ${_profile!.name}',
+              style:
+                  const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        ),
+      ),
       if (_farms.isEmpty)
         _panel([
           Text(tr('no_farm')),
@@ -319,27 +304,76 @@ class _HomeState extends State<Home> {
         ])
       else ...[
         _farmPicker(),
+        const SizedBox(height: 8),
+        _tile(
+          Icons.wb_sunny_rounded,
+          tr('weather'),
+          WeatherSummary(
+            key: ValueKey('summary-$_farmId'),
+            service: _weather,
+            places: _places,
+          ),
+          () => _open(3, 'weather'),
+        ),
+        _tile(
+          Icons.grass_rounded,
+          _farm.name,
+          Text([
+            if (_farm.area != null) '${_farm.area} ${tr(_farm.areaUnit)}',
+            if (_farm.location.isNotEmpty) _farm.location,
+            if (_farm.area == null && _farm.location.isEmpty) tr('farm'),
+          ].join(' · ')),
+          () => _open(1),
+        ),
+        _tile(
+          Icons.currency_rupee_rounded,
+          tr('money'),
+          Text(rupees(Summary(_entries).net)),
+          () => _open(3, 'money'),
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> _aiTab() => [
+        _panel([
+          const Icon(Icons.auto_awesome_rounded,
+              size: 48, color: primaryGreen),
+          const SizedBox(height: 10),
+          Text(tr('ai_soon'), textAlign: TextAlign.center),
+        ]),
+      ];
+
+  List<Widget> _toolsTab() {
+    if (_tool == null) {
+      return [
+        _tile(Icons.currency_rupee_rounded, tr('money'), const SizedBox(),
+            () => _open(3, 'money')),
+        _tile(Icons.wb_sunny_rounded, tr('weather'), const SizedBox(),
+            () => _open(3, 'weather')),
+      ];
+    }
+    return [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: IconButton.filledTonal(
+          tooltip: tr('back'),
+          onPressed: () => _open(3),
+          icon: const Icon(Icons.arrow_back_rounded),
+        ),
+      ),
+      const SizedBox(height: 8),
+      if (_tool == 'money')
+        ..._moneyTab()
+      else if (_farms.isEmpty)
+        _panel([Text(tr('no_farm'))])
+      else ...[
+        _farmPicker(),
         WeatherCard(
           key: ValueKey('weather-$_farmId'),
           service: _weather,
-          places: [_farm.location, _profile!.village, _profile!.district],
+          places: _places,
         ),
-        _panel([
-          _heading(tr('today')),
-          if (due.isEmpty) Text(tr('no_tasks')),
-          ...due.map(_task),
-          const SizedBox(height: 8),
-          FilledButton.icon(
-              onPressed: _addTask,
-              icon: const Icon(Icons.add),
-              label: Text(tr('add_task'))),
-          if (later.isNotEmpty) _heading(tr('later')),
-          ...later.map(_task),
-          if (finished.isNotEmpty)
-            ExpansionTile(
-                title: Text('${tr('finished')} (${finished.length})'),
-                children: finished.map(_task).toList()),
-        ]),
       ],
     ];
   }
@@ -495,19 +529,26 @@ class _HomeState extends State<Home> {
     final list = RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        key: PageStorageKey(_tab),
+        key: PageStorageKey('$_tab-$_tool'),
         // bottom space so the floating bar never hides content
         padding: EdgeInsets.fromLTRB(
             14, 10, 14, 110 + MediaQuery.of(context).padding.bottom),
         children: switch (_tab) {
           0 => _homeTab(),
           1 => _farmTab(),
-          2 => _moneyTab(),
+          2 => _aiTab(),
+          3 => _toolsTab(),
           _ => _moreTab(),
         },
       ),
     );
-    return Scaffold(
+    return PopScope(
+      // system back closes an open tool first
+      canPop: _tool == null,
+      onPopInvoked: (didPop) {
+        if (!didPop) setState(() => _tool = null);
+      },
+      child: Scaffold(
       extendBody: true,
       appBar: _topBar(),
       body: AnimatedSwitcher(
@@ -519,10 +560,11 @@ class _HomeState extends State<Home> {
           child: ScaleTransition(
               scale: Tween(begin: 0.95, end: 1.0).animate(a), child: child),
         ),
-        child: KeyedSubtree(key: ValueKey(_tab), child: list),
+        child: KeyedSubtree(key: ValueKey('$_tab-$_tool'), child: list),
       ),
       bottomNavigationBar:
-          GlassNav(index: _tab, onTap: (i) => setState(() => _tab = i)),
+          GlassNav(index: _tab, onTap: _open),
+      ),
     );
   }
 }

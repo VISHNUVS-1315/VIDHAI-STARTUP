@@ -99,7 +99,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Vishnu'), findsOneWidget);
-    expect(find.text('What to do today'), findsOneWidget);
+    expect(find.text('Add task'), findsNothing);
+    for (final tab in ['Home', 'Farms', 'AI', 'Tools', 'Account']) {
+      expect(find.text(tab), findsWidgets);
+    }
+    // the summary tile opens the tool as a full page
+    await tester.tap(find.text('Tools'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Money'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Back'), findsOneWidget);
     expect((await LocalStore().farms()).single.name, 'Well garden');
   });
 }

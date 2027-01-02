@@ -82,4 +82,37 @@ class _WeatherCardState extends State<WeatherCard> {
       );
 }
 
+/// One line for the home page; the full forecast is on the weather page.
+class WeatherSummary extends StatefulWidget {
+  const WeatherSummary(
+      {super.key, required this.service, required this.places});
+  final WeatherService service;
+  final List<String> places;
+
+  @override
+  State<WeatherSummary> createState() => _WeatherSummaryState();
+}
+
+class _WeatherSummaryState extends State<WeatherSummary> {
+  late final Future<Weather?> _future = widget.service.load(widget.places);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Weather?>(
+        future: _future,
+        builder: (_, snap) {
+          final w = snap.data;
+          final text = snap.connectionState != ConnectionState.done
+              ? '…'
+              : snap.hasError
+                  ? tr('err_network')
+                  : w == null
+                      ? tr('no_place')
+                      : w.stale || w.temp == null
+                          ? w.place
+                          : '${w.temp!.round()}°C · ${w.place}';
+          return Text(text, maxLines: 2, overflow: TextOverflow.ellipsis);
+        },
+      );
+}
+
 String dateKey(DateTime d) => d.toIso8601String().substring(0, 10);
