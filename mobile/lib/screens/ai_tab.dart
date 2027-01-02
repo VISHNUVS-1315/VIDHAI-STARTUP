@@ -5,15 +5,21 @@ import '../core/strings.dart';
 import '../core/theme.dart';
 import 'float_page.dart';
 
-/// One conversation. Kept in memory only until an AI service is connected.
+/// One conversation. Kept in memory only: closing the app clears it.
 class Chat {
-  final messages = <({bool mine, String text})>[];
+  /// [note] marks our own notices, which are not sent to the AI.
+  final messages = <({bool mine, String text, bool note})>[];
+  bool waiting = false;
   String get title =>
       messages.isEmpty ? tr('new_chat') : messages.first.text;
 }
 
 class AiTab extends StatefulWidget {
-  const AiTab({super.key, required this.chats});
+  const AiTab({super.key, required this.chats, this.ask});
+
+  /// Null when nobody is signed in: the AI is for VALANJI accounts only.
+  final Future<String> Function(
+      List<Map<String, String>> messages, String language)? ask;
 
   /// Owned by the caller so chats survive switching tabs. Newest first.
   final List<Chat> chats;
@@ -39,15 +45,43 @@ class _AiTabState extends State<AiTab> {
     super.dispose();
   }
 
-  void _send([String? suggestion]) {
+  Future<void> _send([String? suggestion]) async {
     final text = (suggestion ?? _input.text).trim();
-    if (text.isEmpty) return;
+    final chat = _chat; // the answer belongs here even if the farmer moves on
+    if (text.isEmpty || chat.waiting) return;
     _input.clear();
-    setState(() {
-      // TODO: call the AI service here and add its reply instead.
-      _chat.messages.add((mine: true, text: text));
-      _chat.messages.add((mine: false, text: tr('ai_soon')));
-    });
+    setState(() => chat.messages.add((mine: true, text: text, note: false)));
+    final ask = widget.ask;
+    if (ask == null) {
+      setState(() => chat.messages
+          .add((mine: false, text: tr('ai_login'), note: true)));
+      return;
+    }
+    setState(() => chat.waiting = true);
+    final history = [
+      for (final m in chat.messages)
+        if (!m.note)
+          {
+            'role': m.mine ? 'user' : 'assistant',
+            'content':
+                m.text.length > 4000 ? m.text.substring(0, 4000) : m.text,
+          }
+    ];
+    ({bool mine, String text, bool note}) answer;
+    try {
+      final reply = await ask(
+          history.length > 11 ? history.sublist(history.length - 11) : history,
+          lang.value);
+      answer = (mine: false, text: reply, note: false);
+    } catch (e) {
+      final error = e.toString().contains('HTTP 429')
+          ? tr('ai_limit')
+          : errorText(e);
+      answer = (mine: false, text: error, note: true);
+    }
+    chat.messages.add(answer);
+    chat.waiting = false;
+    if (mounted) setState(() {});
   }
 
   Widget _sidebar(BuildContext context) => Drawer(
@@ -81,17 +115,17 @@ class _AiTabState extends State<AiTab> {
         ),
       );
 
-  Widget _bubble(({bool mine, String text}) m) => Align(
+  Widget _bubble(({bool mine, String text, bool note}) m) => Align(
         alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 300),
+          constraints: const BoxConstraints(maxWidth: 320),
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: m.mine ? primaryGreen : Colors.white.withAlpha(235),
             borderRadius: BorderRadius.circular(20),
           ),
-          child: Text(m.text,
+          child: SelectableText(m.text,
               style: TextStyle(color: m.mine ? Colors.white : deepGreen)),
         ),
       );
@@ -151,6 +185,12 @@ class _AiTabState extends State<AiTab> {
                         reverse: true,
                         padding: const EdgeInsets.all(14),
                         children: [
+                          if (_chat.waiting)
+                            _bubble((
+                              mine: false,
+                              text: tr('ai_thinking'),
+                              note: true
+                            )),
                           for (final m in _chat.messages.reversed) _bubble(m),
                         ],
                       ),

@@ -33,3 +33,6 @@ With no variables set the app runs in **phone-only mode**: real saving on the de
     flutter pub get && flutter test && flutter run
 
 For a manual Android build also apply the manifest edits shown in `.github/workflows/ci.yml`.
+
+## AI assistant
+Qwen3-14B-AWQ on Modal, answering signed-in users only. Setup: `ai/README.md`.

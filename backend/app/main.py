@@ -13,6 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import ai
 from .auth import current_user
 
 app = FastAPI(title="Valanji API", version="0.1.0")
@@ -128,6 +129,33 @@ def farm_values(f: Farm) -> list:
 
 
 FARM_COLS = "name, area_m2, area_unit, location, soil_type, irrigation, crops"
+
+
+def farm_context(user: UUID) -> str:
+    """What the assistant may know: this farmer's own district and farms."""
+    with session(user) as db:
+        profile = db.execute(
+            "select district, farming_preference from profiles where user_id = %s", [user]
+        ).fetchone()
+        farms = db.execute(
+            "select * from farms where user_id = %s and not archived "
+            "order by created_at limit 5",
+            [user],
+        ).fetchall()
+    lines = []
+    if profile:
+        lines.append(
+            f"District: {profile['district']}; method: {profile['farming_preference']}"
+        )
+    for f in map(farm_out, farms):
+        lines.append(
+            f"Farm: {f['area'] or '?'} {f['area_unit']}, soil {f['soil_type']}, "
+            f"water {f['irrigation']}, crops {', '.join(f['crops']) or 'none'}"
+        )
+    return "\n".join(lines)
+
+
+app.include_router(ai.router(limited_user, farm_context))
 
 
 @app.get("/health")

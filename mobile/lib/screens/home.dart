@@ -622,7 +622,14 @@ class _HomeState extends State<Home> {
             ),
             child: KeyedSubtree(
               key: ValueKey(_tab),
-              child: _tab == 2 ? AiTab(chats: _chats) : list,
+              child: _tab == 2
+                  ? AiTab(
+                      chats: _chats,
+                      ask: switch (widget.store) {
+                        final ApiStore api => api.ask,
+                        _ => null,
+                      })
+                  : list,
             ),
           ),
           bottomNavigationBar: GlassNav(index: _tab, onTap: _open),

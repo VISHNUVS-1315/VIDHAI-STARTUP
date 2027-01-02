@@ -34,20 +34,34 @@ class ApiStore implements Store {
   final http.Client _http;
 
   Future<dynamic> _send(String method, String path,
-      {Object? body, bool allow404 = false}) async {
+      {Object? body,
+      bool allow404 = false,
+      Duration limit = const Duration(seconds: 20)}) async {
     final request = http.Request(method, Uri.parse('$base$path'))
       ..headers['Authorization'] = 'Bearer ${token()}';
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);
     }
-    const limit = Duration(seconds: 20);
     final res = await http.Response.fromStream(
             await _http.send(request).timeout(limit))
         .timeout(limit);
     if (res.statusCode == 404 && allow404) return null;
     if (res.statusCode >= 300) throw Exception('HTTP ${res.statusCode}');
     return res.bodyBytes.isEmpty ? null : jsonDecode(utf8.decode(res.bodyBytes));
+  }
+
+  /// Asks the assistant. The long wait covers the GPU starting up.
+  Future<String> ask(
+      List<Map<String, String>> messages, String language) async {
+    final j = await _send('POST', '/v1/ai/chat',
+        body: {'messages': messages, 'language': language},
+        limit: const Duration(minutes: 8));
+    final sources = [
+      for (final s in j['sources'] as List) '• ${s['title']} (${s['source']})'
+    ];
+    return [j['reply'] as String, if (sources.isNotEmpty) '', ...sources]
+        .join('\n');
   }
 
   @override

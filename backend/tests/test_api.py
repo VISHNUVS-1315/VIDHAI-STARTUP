@@ -148,3 +148,12 @@ def test_money_records_are_exact_editable_and_private(client):
     assert client.put(new, json={**body, "amount": "1.005"}, headers=a).status_code == 422
     assert len(client.get("/v1/export", headers=a).json()["entries"]) == 1
     assert client.delete(url, headers=a).status_code == 204
+
+
+def test_ai_needs_sign_in_and_sees_own_farm(client):
+    body = {"messages": [{"role": "user", "content": "hi"}]}
+    assert client.post("/v1/ai/chat", json=body).status_code == 401
+    user = uuid.uuid4()
+    new_farm(client, auth(user))
+    assert "paddy" in main.farm_context(user)
+    assert main.farm_context(uuid.uuid4()) == ""

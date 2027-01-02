@@ -1,0 +1,25 @@
+name: Deploy AI
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, valanji-ui]
+    paths: ["ai/**", "backend/**", "database/**", "knowledge/**", ".github/workflows/deploy-ai.yml"]
+jobs:
+  modal:
+    runs-on: ubuntu-latest
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Deploy to Modal
+        run: |
+          if [ -z "$MODAL_TOKEN_ID" ]; then
+            echo "::warning::Not deployed. Add MODAL_TOKEN_ID and MODAL_TOKEN_SECRET (see ai/README.md), then re-run this job."
+            exit 0
+          fi
+          pip install "modal>=1.1"
+          modal deploy ai/modal_app.py
