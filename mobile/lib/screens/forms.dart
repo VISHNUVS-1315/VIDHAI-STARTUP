@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../core/strings.dart';
 import '../core/theme.dart';
+import '../data/geo.dart';
 import '../data/models.dart';
 import '../data/store.dart';
+import 'location.dart';
 
 Widget gap(Widget child) =>
     Padding(padding: const EdgeInsets.only(bottom: 14), child: child);
@@ -46,7 +49,29 @@ class FarmDraft {
   final String id;
   final TextEditingController name, area, location;
   String unit, soil, irrigation;
+  /// Crops are added on the farm's own page; editing keeps them.
   final Set<String> crops;
+
+  /// Kept on this phone, see [FarmGeo].
+  LatLng? point;
+  List<LatLng> outline = [];
+
+  Future<void> loadGeo() async {
+    final geo = await FarmGeo.load(id);
+    point ??= geo.point;
+    if (outline.isEmpty) outline = geo.outline;
+  }
+
+  Future<void> saveGeo() =>
+      FarmGeo(point: point, outline: outline).save(id);
+
+  /// Fill the area box from the outline drawn on the map.
+  void useOutline(List<LatLng> points) {
+    outline = points;
+    point = points.first;
+    final value = polygonArea(points) / squareMetres[unit]!;
+    area.text = value.toStringAsFixed(unit == 'cent' ? 1 : 3);
+  }
 
   Farm build() => Farm(
         id: id,
@@ -96,23 +121,26 @@ class _FarmFieldsState extends State<FarmFields> {
           },
         )),
         choice('unit', units, d.unit, (v) => d.unit = v),
-        field(d.location, 'location'),
+        gap(LocationField(
+            controller: d.location, onPoint: (p) => d.point = p)),
+        gap(OutlinedButton.icon(
+          icon: const Icon(Icons.satellite_alt_rounded),
+          label: Text(tr('measure_map')),
+          onPressed: () async {
+            final outline = await Navigator.push<List<LatLng>>(
+              context,
+              MaterialPageRoute(
+                  builder: (_) =>
+                      MeasurePage(start: d.point, outline: d.outline)),
+            );
+            if (outline != null && mounted) {
+              setState(() => d.useOutline(outline));
+            }
+          },
+        )),
         choice('soil', soils, d.soil, (v) => d.soil = v),
         choice('irrigation', irrigations, d.irrigation,
             (v) => d.irrigation = v),
-        Text(tr('crops')),
-        gap(Wrap(
-          spacing: 8,
-          children: [
-            for (final c in cropKeys)
-              FilterChip(
-                label: Text(tr(c)),
-                selected: d.crops.contains(c),
-                onSelected: (on) => setState(
-                    () => on ? d.crops.add(c) : d.crops.remove(c)),
-              ),
-          ],
-        )),
       ],
     );
   }
@@ -133,6 +161,12 @@ class _FarmEditorState extends State<FarmEditor> {
   var _busy = false;
 
   @override
+  void initState() {
+    super.initState();
+    _draft.loadGeo();
+  }
+
+  @override
   void dispose() {
     _draft.dispose();
     super.dispose();
@@ -145,6 +179,7 @@ class _FarmEditorState extends State<FarmEditor> {
       widget.farm == null
           ? await widget.store.addFarm(_draft.build())
           : await widget.store.updateFarm(_draft.build());
+      await _draft.saveGeo();
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {

@@ -2,6 +2,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class Day {
@@ -66,35 +67,39 @@ class WeatherService {
     return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
   }
 
-  /// Tries each place name in order. Null when none is found.
-  Future<Weather?> load(List<String> places) async {
+  /// Uses the farm's map point when there is one, else tries each place name
+  /// in order. Null when none is found.
+  Future<Weather?> load(List<String> places, {LatLng? at}) async {
     final names = places.map((p) => p.trim()).where((p) => p.isNotEmpty);
-    if (names.isEmpty) return null;
+    if (names.isEmpty && at == null) return null;
     final prefs = await SharedPreferences.getInstance();
-    final key = 'weather_${names.join('|')}';
+    final key = at == null
+        ? 'weather_${names.join('|')}'
+        : 'weather_${at.latitude.toStringAsFixed(3)},${at.longitude.toStringAsFixed(3)}';
     try {
+      if (at != null) {
+        return await _forecast(at.latitude, at.longitude,
+            names.isEmpty ? '' : names.first, prefs, key);
+      }
       for (final name in names) {
+        // a place picked from search is "name, county, state"
         final geo = await _get(Uri.https(
-            'geocoding-api.open-meteo.com',
-            '/v1/search',
-            {'name': name, 'count': '1', 'countryCode': 'IN'}));
+            'geocoding-api.open-meteo.com', '/v1/search', {
+          'name': name.split(',').first.trim(),
+          'count': '1',
+          'countryCode': 'IN'
+        }));
         final hits = geo['results'] as List?;
         if (hits == null || hits.isEmpty) continue;
         final hit = hits.first as Map<String, dynamic>;
-        final data = await _get(Uri.https('api.open-meteo.com', '/v1/forecast', {
-          'latitude': '${hit['latitude']}',
-          'longitude': '${hit['longitude']}',
-          'current': 'temperature_2m,relative_humidity_2m,wind_speed_10m',
-          'daily':
-              'temperature_2m_max,temperature_2m_min,precipitation_probability_max',
-          'timezone': 'auto',
-        }));
-        data['place'] = [hit['name'], hit['admin2'], hit['admin1']]
-            .whereType<String>()
-            .join(', ');
-        data['fetched'] = DateTime.now().toIso8601String();
-        await prefs.setString(key, jsonEncode(data));
-        return Weather.parse(data);
+        return await _forecast(
+            hit['latitude'] as num,
+            hit['longitude'] as num,
+            [hit['name'], hit['admin2'], hit['admin1']]
+                .whereType<String>()
+                .join(', '),
+            prefs,
+            key);
       }
       return null;
     } catch (_) {
@@ -103,5 +108,21 @@ class WeatherService {
       return Weather.parse(jsonDecode(saved) as Map<String, dynamic>,
           stale: true);
     }
+  }
+
+  Future<Weather> _forecast(num lat, num lon, String place,
+      SharedPreferences prefs, String key) async {
+    final data = await _get(Uri.https('api.open-meteo.com', '/v1/forecast', {
+      'latitude': '$lat',
+      'longitude': '$lon',
+      'current': 'temperature_2m,relative_humidity_2m,wind_speed_10m',
+      'daily':
+          'temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+      'timezone': 'auto',
+    }));
+    data['place'] = place;
+    data['fetched'] = DateTime.now().toIso8601String();
+    await prefs.setString(key, jsonEncode(data));
+    return Weather.parse(data);
   }
 }

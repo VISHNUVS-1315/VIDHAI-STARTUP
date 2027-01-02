@@ -241,7 +241,7 @@ class Reveal extends StatelessWidget {
       );
 }
 
-/// Floating frosted navigation bar. Solid when effects are switched off.
+/// Bottom tabs with nothing behind them: no bar, no blur.
 class GlassNav extends StatelessWidget {
   const GlassNav({super.key, required this.index, required this.onTap});
   final int index;
@@ -257,73 +257,48 @@ class GlassNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SafeArea(
-        minimum: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-        child: Glass(
-          clear: true,
-          radius: 34,
-          padding: const EdgeInsets.all(6),
-          child: LayoutBuilder(
-            builder: (_, box) {
-              final width = box.maxWidth / _items.length;
-              return Stack(
-                children: [
-                  // the liquid lens that glides between tabs
-                  AnimatedPositioned(
-                    duration: const Duration(milliseconds: 450),
-                    curve: Curves.easeOutBack,
-                    left: width * index,
-                    width: width,
-                    top: 0,
-                    bottom: 0,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(28),
-                        border: Border.all(color: Colors.white),
-                        gradient: const LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0xF2FFFFFF), Color(0xB3FFFFFF)],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      for (var i = 0; i < _items.length; i++)
-                        Expanded(child: _tab(i)),
-                    ],
-                  ),
-                ],
-              );
-            },
+        minimum: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Row(
+            children: [
+              for (var i = 0; i < _items.length; i++) Expanded(child: _tab(i)),
+            ],
           ),
         ),
       );
 
   Widget _tab(int i) {
-    final color = i == index ? deepGreen : Colors.white;
+    final on = i == index;
+    const shadows = [Shadow(color: Color(0xE6000000), blurRadius: 8)];
+    final color = on ? const Color(0xFFD9FF8A) : Colors.white;
     return Semantics(
-      selected: i == index,
+      selected: on,
       button: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(28),
         onTap: () => onTap(i),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: 6),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               AnimatedScale(
-                scale: i == index ? 1.15 : 1,
+                scale: on ? 1.25 : 1,
                 duration: const Duration(milliseconds: 300),
-                child: Icon(_items[i].$1, color: color),
+                curve: Curves.easeOutBack,
+                child: Icon(_items[i].$1, color: color, shadows: shadows),
               ),
+              const SizedBox(height: 2),
               Text(
                 tr(_items[i].$2),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    fontSize: 11, fontWeight: FontWeight.w700, color: color),
+                    fontSize: 11,
+                    fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+                    color: color,
+                    shadows: shadows),
               ),
             ],
           ),

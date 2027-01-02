@@ -1,19 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../core/strings.dart';
 import '../data/weather.dart';
 
 class WeatherCard extends StatefulWidget {
-  const WeatherCard({super.key, required this.service, required this.places});
+  const WeatherCard(
+      {super.key, required this.service, required this.places, this.at});
   final WeatherService service;
   final List<String> places;
+  final LatLng? at;
 
   @override
   State<WeatherCard> createState() => _WeatherCardState();
 }
 
 class _WeatherCardState extends State<WeatherCard> {
-  late Future<Weather?> _future = widget.service.load(widget.places);
+  late Future<Weather?> _future =
+      widget.service.load(widget.places, at: widget.at);
 
   Widget _box(List<Widget> children) => Card(
         color: Colors.white.withAlpha(238),
@@ -39,7 +43,8 @@ class _WeatherCardState extends State<WeatherCard> {
               Text(tr('err_network')),
               TextButton(
                   onPressed: () => setState(() {
-                        _future = widget.service.load(widget.places);
+                        _future =
+                            widget.service.load(widget.places, at: widget.at);
                       }),
                   child: Text(tr('retry'))),
             ]);
@@ -82,35 +87,47 @@ class _WeatherCardState extends State<WeatherCard> {
       );
 }
 
-/// One line for the home page; the full forecast is on the weather page.
+/// Home page: only the place and the temperature.
 class WeatherSummary extends StatefulWidget {
   const WeatherSummary(
-      {super.key, required this.service, required this.places});
+      {super.key, required this.service, required this.places, this.at});
   final WeatherService service;
   final List<String> places;
+  final LatLng? at;
 
   @override
   State<WeatherSummary> createState() => _WeatherSummaryState();
 }
 
 class _WeatherSummaryState extends State<WeatherSummary> {
-  late final Future<Weather?> _future = widget.service.load(widget.places);
+  late final Future<Weather?> _future =
+      widget.service.load(widget.places, at: widget.at);
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Weather?>(
         future: _future,
         builder: (_, snap) {
           final w = snap.data;
-          final text = snap.connectionState != ConnectionState.done
-              ? '…'
-              : snap.hasError
-                  ? tr('err_network')
-                  : w == null
-                      ? tr('no_place')
-                      : w.stale || w.temp == null
-                          ? w.place
-                          : '${w.temp!.round()}°C · ${w.place}';
-          return Text(text, maxLines: 2, overflow: TextOverflow.ellipsis);
+          final typed = widget.places.firstWhere((p) => p.trim().isNotEmpty,
+              orElse: () => tr('location'));
+          final place = w == null || w.place.isEmpty ? typed : w.place;
+          final temp = w == null || w.stale || w.temp == null
+              ? '–°'
+              : '${w.temp!.round()}°';
+          return Row(children: [
+            const Icon(Icons.place_rounded, size: 22),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(place.split(',').first,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 19, fontWeight: FontWeight.w700)),
+            ),
+            Text(temp,
+                style:
+                    const TextStyle(fontSize: 40, fontWeight: FontWeight.w800)),
+          ]);
         },
       );
 }

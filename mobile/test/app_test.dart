@@ -5,6 +5,9 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:valanji/core/scene.dart';
 import 'package:valanji/core/strings.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:valanji/data/crops.dart';
+import 'package:valanji/data/geo.dart';
 import 'package:valanji/data/models.dart';
 import 'package:valanji/data/money.dart';
 import 'package:valanji/data/store.dart';
@@ -71,6 +74,25 @@ void main() {
     expect((await LocalStore().entries('f1')).single.amount, 100);
   });
 
+  test('field area from map corners', () {
+    // about 100 m x 100 m at 11°N
+    final area = polygonArea(const [
+      LatLng(11, 78),
+      LatLng(11, 78.000915),
+      LatLng(11.000898, 78.000915),
+      LatLng(11.000898, 78),
+    ]);
+    expect(area, closeTo(10000, 100));
+    expect(polygonArea(const [LatLng(11, 78), LatLng(11, 79)]), 0);
+  });
+
+  test('crop search', () {
+    expect(allCrops.length, greaterThan(200));
+    expect(allCrops.toSet().length, allCrops.length);
+    expect(allCrops.every((c) => c.length <= 40), isTrue);
+    expect(findCrops('tom'), contains('tomato'));
+  });
+
   testWidgets('onboarding saves profile and farm, then shows home',
       (tester) async {
     // no network in tests
@@ -103,12 +125,33 @@ void main() {
     for (final tab in ['Home', 'Farms', 'AI', 'Tools', 'Account']) {
       expect(find.text(tab), findsWidgets);
     }
-    // the summary tile opens the tool as a full page
-    await tester.tap(find.text('Tools'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Money'));
+    // home: no farm picker or money, and the task card opens a full page
+    expect(find.text('Money'), findsNothing);
+    await tester.tap(find.text("Today's task"));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Back'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Farms'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Well garden'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add crop', skipOffstage: false), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+
+    // press and hold offers to remove the farm
+    await tester.longPress(find.text('Well garden'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    for (final tab in ['AI', 'Tools', 'Account']) {
+      await tester.tap(find.text(tab).last);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
     expect((await LocalStore().farms()).single.name, 'Well garden');
   });
 }

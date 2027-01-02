@@ -55,6 +55,7 @@ class _OnboardingState extends State<Onboarding> {
       if (widget.edit == null) {
         // farm first: the profile marks onboarding as finished
         await widget.store.addFarm(_farm.build());
+        await _farm.saveGeo();
       }
       await widget.store.saveProfile(Profile(
         name: _name.text.trim(),
@@ -117,7 +118,6 @@ class _OnboardingState extends State<Onboarding> {
               if (f.area != null) '${f.area} ${tr(f.areaUnit)}',
               '${tr('soil')}: ${tr(f.soil)}',
               '${tr('irrigation')}: ${tr(f.irrigation)}',
-              '${tr('crops')}: ${f.crops.map(tr).join(', ')}',
               '${tr('method')}: ${tr(_preference)}',
             ].join('\n')),
           ),

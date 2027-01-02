@@ -180,7 +180,7 @@ class _EntryFormState extends State<EntryForm> {
               if (kind == 'expense')
                 choice('category', expenseCategories, _category,
                     (v) => _category = v),
-              choice('crop', {'', ...cropKeys, _crop}.toList(), _crop,
+              choice('crop', {'', ...widget.farm.crops, ...cropKeys, _crop}.toList(), _crop,
                   (v) => _crop = v),
               if (kind != 'expense') ...[
                 _input(_quantity, 'quantity', 3),
